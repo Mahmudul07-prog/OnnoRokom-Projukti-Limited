@@ -1,0 +1,46 @@
+# Everything:      docker compose up --build        -> UI http://localhost:5173 , API http://localhost:8080
+# Only PostgreSQL + Redis (run API/UI yourself):  docker compose up -d postgres redis
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: student_fee_ledger
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d student_fee_ledger"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: ./backend
+    environment:
+      POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=student_fee_ledger;Username=postgres;Password=postgres
+      REDIS_CONNECTION: redis:6379
+      CORS_ORIGINS: http://localhost:5173
+    ports: ["8080:8080"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+
+  web:
+    build: ./frontend
+    environment:
+      API_BASE_URL: http://localhost:8080
+    ports: ["5173:80"]
+    depends_on: [api]
+
+volumes:
+  pgdata:
